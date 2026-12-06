@@ -74,7 +74,10 @@ def criar_pedido(pedido: NovoPedido):
     }
     try:
         publicar(mensagem)
-    except pika.exceptions.AMQPError as erro:
+    except (pika.exceptions.AMQPError, OSError) as erro:
+        # OSError cobre o caso em que o contêiner do RabbitMQ está parado:
+        # o Docker remove o nome "rabbitmq" da rede e a resolução de DNS falha
+        # (socket.gaierror) antes mesmo de o pika tentar a conexão AMQP.
         raise HTTPException(status_code=503, detail=f"RabbitMQ indisponível: {erro}")
 
     return {"mensagem": "Pedido recebido e enviado para processamento", "pedido": mensagem}
