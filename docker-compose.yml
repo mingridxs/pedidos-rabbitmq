@@ -28,15 +28,37 @@ services:
       RABBITMQ_USER: admin
       RABBITMQ_PASS: admin
       FILA_PEDIDOS: pedidos
+      NOTIFICACAO_URL: http://notificacao:8001
+    # Sem depends_on: notificacao de propósito. A API deve continuar aceitando
+    # POST /pedidos mesmo com o serviço de notificação parado (isolamento de
+    # falhas); o GET /pedidos/{id} responde 503 nesse caso.
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  notificacao:
+    build: ./notificacao
+    container_name: notificacao
+    ports:
+      - "8001:8001"     # Status dos pedidos: http://localhost:8001/docs
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: admin
+      RABBITMQ_PASS: admin
+      EXCHANGE_CONCLUIDOS: pedidos_concluidos
+      FILA_NOTIFICACAO: notificacao_status
+      CAMINHO_BANCO: /data/status.db
+    volumes:
+      - notificacao_data:/data   # o status sobrevive à recriação do contêiner
     depends_on:
       rabbitmq:
         condition: service_healthy
 
   # ---------------------------------------------------------------
   # Pessoa 2: adicionar aqui o serviço "worker" (com deploy.replicas)
-  # Pessoa 3: adicionar aqui o serviço "notificacao"
   # Pessoa 4: adicionar aqui o serviço "cliente" (se for web)
   # ---------------------------------------------------------------
 
 volumes:
   rabbitmq_data:
+  notificacao_data:
