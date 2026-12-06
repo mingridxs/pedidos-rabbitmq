@@ -1,0 +1,31 @@
+rabbitmq  | 2026-12-06 17:59:38.292227+00:00 [notice] <0.64.0> SIGTERM received - shutting down
+rabbitmq  | 2026-12-06 17:59:38.292227+00:00 [notice] <0.64.0> 
+rabbitmq  | 2026-12-06 17:59:38.297926+00:00 [warning] <0.710.0> HTTP listener registry could not find context rabbitmq_prometheus_tls
+rabbitmq  | 2026-12-06 17:59:39.308705+00:00 [warning] <0.710.0> HTTP listener registry could not find context rabbitmq_management_tls
+rabbitmq  | 2026-12-06 17:59:39.323300+00:00 [info] <0.848.0> stopped TCP listener on [::]:5672
+rabbitmq  | 2026-12-06 17:59:39.325507+00:00 [info] <0.634.0> Virtual host '/' is stopping
+rabbitmq  | 2026-12-06 17:59:39.325791+00:00 [info] <0.2397.0> Closing all connections in vhost '/' on node 'rabbit@31c5e71597e4' because the vhost is stopping
+rabbitmq  | 2026-12-06 17:59:39.337073+00:00 [info] <0.647.0> Stopping message store for directory '/var/lib/rabbitmq/mnesia/rabbit@31c5e71597e4/msg_stores/vhosts/628WB79CIFDYO9LJI6DKMI09L/msg_store_persistent'
+rabbitmq  | 2026-12-06 17:59:39.340390+00:00 [info] <0.647.0> Message store for directory '/var/lib/rabbitmq/mnesia/rabbit@31c5e71597e4/msg_stores/vhosts/628WB79CIFDYO9LJI6DKMI09L/msg_store_persistent' is stopped
+rabbitmq  | 2026-12-06 17:59:39.340565+00:00 [info] <0.643.0> Stopping message store for directory '/var/lib/rabbitmq/mnesia/rabbit@31c5e71597e4/msg_stores/vhosts/628WB79CIFDYO9LJI6DKMI09L/msg_store_transient'
+rabbitmq  | 2026-12-06 17:59:39.343326+00:00 [info] <0.643.0> Message store for directory '/var/lib/rabbitmq/mnesia/rabbit@31c5e71597e4/msg_stores/vhosts/628WB79CIFDYO9LJI6DKMI09L/msg_store_transient' is stopped
+rabbitmq  | 2026-12-06 17:59:39.382612+00:00 [notice] <0.86.0>     alarm_handler: {clear,system_memory_high_watermark}
+rabbitmq exited with code 0
+api       | INFO:     172.20.0.1:42140 - "POST /pedidos HTTP/1.1" 500 Internal Server Error
+api       |   File "/app/app.py", line 76, in criar_pedido
+api       |     publicar(mensagem)
+api       |   File "/app/app.py", line 41, in publicar
+api       |     conexao = pika.BlockingConnection(parametros)
+api       |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+api       |   File "/usr/local/lib/python3.12/site-packages/pika/adapters/blocking_connection.py", line 360, in __init__
+api       |     self._impl = self._create_connection(parameters, _impl_class)
+api       |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+api       |   File "/usr/local/lib/python3.12/site-packages/pika/adapters/blocking_connection.py", line 451, in _create_connection
+api       |     raise self._reap_last_connection_workflow_error(error)
+api       |   File "/usr/local/lib/python3.12/site-packages/pika/adapters/utils/selector_ioloop_adapter.py", line 565, in _resolve
+api       |     result = socket.getaddrinfo(self._host, self._port, self._family,
+api       |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+api       |   File "/usr/local/lib/python3.12/socket.py", line 978, in getaddrinfo
+api       |     for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+api       |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+api       | socket.gaierror: [Errno -2] Name or service not known
