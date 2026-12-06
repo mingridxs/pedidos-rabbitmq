@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 
 import pika
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
@@ -21,6 +22,15 @@ RABBITMQ_PASS = os.getenv("RABBITMQ_PASS", "admin")
 FILA_PEDIDOS = os.getenv("FILA_PEDIDOS", "pedidos")
 
 app = FastAPI(title="API de Pedidos", version="1.0")
+
+# Libera chamadas vindas do navegador (cliente web da Pessoa 4).
+# "*" é aceitável para um trabalho rodando localmente; em produção, restringir as origens.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class NovoPedido(BaseModel):
@@ -62,7 +72,11 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/pedidos", status_code=202)
+@app.post(
+    "/pedidos",
+    status_code=202,
+    responses={503: {"description": "RabbitMQ indisponível"}},
+)
 def criar_pedido(pedido: NovoPedido):
     mensagem = {
         "id": str(uuid.uuid4()),
@@ -82,5 +96,3 @@ def criar_pedido(pedido: NovoPedido):
 
     return {"mensagem": "Pedido recebido e enviado para processamento", "pedido": mensagem}
 
-
-# Pessoa 3: adicionar aqui o endpoint GET /pedidos/{id} para consultar o status.
