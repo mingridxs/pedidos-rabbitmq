@@ -61,6 +61,24 @@ Configuração da fila: nome `pedidos`, `durable=True`, mensagens com
 `delivery_mode` persistente. **Quem consumir deve declarar a fila com
 `durable=True` também**, senão o RabbitMQ recusa a declaração.
 
+## Evento de pedido concluído
+
+Quando um worker termina (ou desiste de) um pedido, publica na exchange
+`pedidos_concluidos` (tipo `fanout`, `durable=True`), com `routing_key=""`:
+
+```json
+{
+  "id": "3f1c2a7e-8b4d-4c1e-9a2f-1d5e6b7c8a90",
+  "status": "concluido",
+  "worker": "worker-2",
+  "finalizado_em": "2026-12-06T17:30:05+00:00"
+}
+```
+
+- `status`: `concluido` ou `falhou`
+- `worker`: identificação de quem processou (útil para mostrar a divisão de carga no vídeo)
+- Quem publica: Pessoa 2 (workers). Quem consome: Pessoa 3 (notificação).
+
 ## Estrutura
 
 ```
