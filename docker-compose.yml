@@ -1,0 +1,42 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"     # AMQP (aplicações)
+      - "15672:15672"   # Painel web: http://localhost:15672
+    environment:
+      # O usuário "guest" só funciona de dentro do próprio container,
+      # por isso criamos um usuário próprio.
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq   # mensagens persistentes sobrevivem a reinício
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./api
+    container_name: api
+    ports:
+      - "8000:8000"     # Documentação interativa: http://localhost:8000/docs
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: admin
+      RABBITMQ_PASS: admin
+      FILA_PEDIDOS: pedidos
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------
+  # Pessoa 2: adicionar aqui o serviço "worker" (com deploy.replicas)
+  # Pessoa 3: adicionar aqui o serviço "notificacao"
+  # Pessoa 4: adicionar aqui o serviço "cliente" (se for web)
+  # ---------------------------------------------------------------
+
+volumes:
+  rabbitmq_data:
