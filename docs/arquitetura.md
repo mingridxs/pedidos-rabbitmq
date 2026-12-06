@@ -11,6 +11,7 @@ flowchart LR
     subgraph RabbitMQ
         Q
         X{{Exchange fanout<br/>pedidos_concluidos}}
+        QN[(Fila durável<br/>notificacao_status)]
     end
 
     Q -->|consome + ack| W1[Worker 1]
@@ -21,7 +22,15 @@ flowchart LR
     W2 -->|publica conclusão| X
     W3 -->|publica conclusão| X
 
-    X --> N[Serviço de notificação<br/>guarda status]
+    X -->|cópia de cada evento| QN
+    QN -->|consome + ack manual| N[Serviço de notificação<br/>guarda status]
+    N --- DB[("SQLite<br/>volume notificacao_data")]
     C -->|GET /pedidos/id| API
-    API -.->|consulta status| N
+    API -.->|GET /status/id| N
 ```
+
+A notificação consome de uma fila própria, nomeada e durável (`notificacao_status`), ligada
+à exchange fanout. Um fanout só copia cada evento para as filas já ligadas no momento da
+publicação; com uma fila temporária, os eventos publicados enquanto o serviço está parado
+seriam perdidos. Detalhes (ack manual, idempotência, reconexão) na seção "Serviço de
+notificação (Pessoa 3)" do [README](../README.md).
