@@ -11,7 +11,8 @@ terminam (ou desistem de) um pedido. Este serviço:
      quando o consumidor desconectasse e todo evento publicado com o serviço
      fora do ar seria perdido. A fila nomeada e durável continua acumulando.
   2. grava o status final de cada pedido em SQLite (volume do Docker);
-  3. expõe o status por HTTP: GET /status/{id} (a API repassa em GET /pedidos/{id}).
+  3. expõe o status por HTTP: GET /pedidos/{id} (porta 8001), consultado
+     direto pelo cliente.
 
 Entrega "pelo menos uma vez" (at-least-once): o ack só é enviado DEPOIS de
 gravar no banco. Se o processo morrer entre o commit e o ack, o RabbitMQ
@@ -35,6 +36,7 @@ from datetime import datetime, timezone
 
 import pika
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
 RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
@@ -329,6 +331,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Serviço de Notificação", version="1.0", lifespan=lifespan)
 
+# O cliente web da Pessoa 4 consulta o status direto deste serviço pelo
+# navegador. Mesma política da API: "*" serve para rodar localmente.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 # Rotas `def` (e não `async def`) rodam no threadpool do FastAPI; por isso o
 # SQLite usa uma conexão por operação.
@@ -350,12 +361,13 @@ def listar(limite: int = Query(50, ge=1, le=1000)):
     return listar_status(limite)
 
 
-@app.get("/status/{pedido_id}")
-def consultar_status(pedido_id: str):
+@app.get("/pedidos/{pedido_id}")
+def consultar_pedido(pedido_id: str):
     registro = buscar_status(pedido_id)
     if registro is None:
         raise HTTPException(
             status_code=404,
-            detail=f"Nenhum evento de conclusão recebido para o pedido {pedido_id}",
+            detail=f"Pedido {pedido_id} ainda sem status final: pode estar na "
+                   "fila/em processamento ou o id não existe",
         )
     return registro

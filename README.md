@@ -37,7 +37,7 @@ python scripts/publicar_teste.py 20
 Consultar o status de um pedido (usa o `id` devolvido pelo POST):
 
 ```bash
-curl http://localhost:8000/pedidos/<id>
+curl http://localhost:8001/pedidos/<id>
 ```
 
 ## Contrato da mensagem
@@ -110,21 +110,20 @@ python scripts/publicar_falhas.py duplicar <id>    # pedido repetido é ignorado
 
 O serviço `notificacao` descobre o status final dos pedidos: consome os eventos
 que os workers publicam na exchange `pedidos_concluidos`, grava o resultado em
-SQLite e o expõe por HTTP. A API não guarda estado de pedidos; o
-`GET /pedidos/{id}` apenas pergunta ao serviço de notificação.
+SQLite e o expõe por HTTP. A API não guarda estado de pedidos; o cliente
+consulta o status direto no serviço de notificação (`GET /pedidos/{id}`, porta 8001).
 
 ```
 worker -> exchange fanout pedidos_concluidos -> fila durável notificacao_status
        -> serviço notificacao -> SQLite (volume notificacao_data)
-       -> GET /status/{id} (porta 8001) -> API GET /pedidos/{id} (porta 8000)
+       -> GET /pedidos/{id} (porta 8001) <- cliente
 ```
 
 | Endpoint | Porta | Resposta |
 |---|---|---|
 | `GET /health` | 8001 | Sempre 200; inclui `consumidor_conectado` (se novos eventos estão chegando) e `ultimo_erro` |
 | `GET /status?limite=50` | 8001 | Registros mais recentes, mais os totais `por_worker` e `por_status` (mostra a divisão de carga no vídeo) |
-| `GET /status/{id}` | 8001 | 200 com o status final, ou 404 se nenhum evento chegou para o id |
-| `GET /pedidos/{id}` | 8000 | 200 status final; 404 sem status final ainda (na fila, em processamento, ou id inexistente); 422 se o id não é UUID; 503 se o serviço de notificação está parado |
+| `GET /pedidos/{id}` | 8001 | 200 com o status final; 404 sem status final ainda (na fila, em processamento, ou id inexistente) |
 
 ### Como testar ponta a ponta sem os workers
 
@@ -133,11 +132,11 @@ worker -> exchange fanout pedidos_concluidos -> fila durável notificacao_status
 3. Publique a conclusão dele, simulando um worker:
    `python scripts/publicar_conclusao_teste.py --ids <id>` (depois de `pip install pika`) ou, sem pika local,
    `cat scripts/publicar_conclusao_teste.py | docker compose exec -T api python - --ids <id>`.
-4. Consulte: `curl http://localhost:8000/pedidos/<id>` (antes do passo 3 a resposta é 404).
+4. Consulte: `curl http://localhost:8001/pedidos/<id>` (antes do passo 3 a resposta é 404).
 5. Publique um lote de 10 eventos (`... publicar_conclusao_teste.py 10`) e veja a distribuição em
    `curl http://localhost:8001/status` (campo `por_worker`).
 6. Teste a idempotência com `--duplicar` (reenvia uma cópia idêntica do primeiro evento) e confira
-   `duplicatas_ignoradas` em `GET /status/{id}` e a linha "duplicado ... entrega ignorada" no log.
+   `duplicatas_ignoradas` em `GET /pedidos/{id}` e a linha "duplicado ... entrega ignorada" no log.
 7. Teste mensagens malformadas com `--invalidas` e confira a linha "mensagem inválida descartada"
    no log (`docker compose logs -f notificacao`).
 
@@ -161,8 +160,9 @@ worker -> exchange fanout pedidos_concluidos -> fila durável notificacao_status
   rotas HTTP nunca tocam nessa conexão.
 - **SQLite com uma conexão por operação + WAL**, para não compartilhar conexão entre threads e para as
   leituras não bloquearem as escritas.
-- **A API não tem `depends_on` do `notificacao`** (isolamento de falhas): o `POST /pedidos` continua
-  funcionando com o serviço parado, e o `GET /pedidos/{id}` responde 503.
+- **Consulta direto no serviço de notificação, com CORS liberado.** A API só recebe pedidos e não
+  depende do `notificacao` (isolamento de falhas): o `POST /pedidos` continua funcionando com o
+  serviço parado. O CORS permite que o cliente web consulte a porta 8001 pelo navegador.
 
 ### Testes de resiliência (para o vídeo)
 
