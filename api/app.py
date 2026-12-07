@@ -8,22 +8,29 @@ e deixa o processamento para os workers, de forma assíncrona.
 
 import json
 import os
-import urllib.error
-import urllib.request
 import uuid
 from datetime import datetime, timezone
 
 import pika
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 RABBITMQ_HOST = os.getenv("RABBITMQ_HOST", "localhost")
 RABBITMQ_USER = os.getenv("RABBITMQ_USER", "admin")
 RABBITMQ_PASS = os.getenv("RABBITMQ_PASS", "admin")
 FILA_PEDIDOS = os.getenv("FILA_PEDIDOS", "pedidos")
-NOTIFICACAO_URL = os.getenv("NOTIFICACAO_URL", "http://notificacao:8001")
 
 app = FastAPI(title="API de Pedidos", version="1.0")
+
+# Libera chamadas vindas do navegador (cliente web da Pessoa 4).
+# "*" é aceitável para um trabalho rodando localmente; em produção, restringir as origens.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 class NovoPedido(BaseModel):
@@ -65,7 +72,11 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/pedidos", status_code=202)
+@app.post(
+    "/pedidos",
+    status_code=202,
+    responses={503: {"description": "RabbitMQ indisponível"}},
+)
 def criar_pedido(pedido: NovoPedido):
     mensagem = {
         "id": str(uuid.uuid4()),
@@ -85,35 +96,3 @@ def criar_pedido(pedido: NovoPedido):
 
     return {"mensagem": "Pedido recebido e enviado para processamento", "pedido": mensagem}
 
-
-@app.get("/pedidos/{pedido_id}")
-def consultar_pedido(pedido_id: uuid.UUID):
-    """Devolve o status final do pedido.
-
-    A API não guarda estado de pedidos: quem descobre o status final é o
-    serviço de notificação, a partir dos eventos publicados pelos workers; a
-    API apenas pergunta a ele. Tipar o parâmetro como uuid.UUID faz o FastAPI
-    responder 422 para ids malformados e garante que só um UUID canônico é
-    interpolado na URL (sem injeção de caminho).
-    """
-    url = f"{NOTIFICACAO_URL}/status/{pedido_id}"
-    try:
-        with urllib.request.urlopen(url, timeout=3) as resposta:
-            return json.loads(resposta.read().decode("utf-8"))
-    except urllib.error.HTTPError as erro:
-        # HTTPError é subclasse de URLError, por isso vem primeiro.
-        if erro.code == 404:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Pedido {pedido_id} ainda sem status final: pode estar na "
-                       "fila/em processamento ou o id não existe",
-            )
-        raise HTTPException(
-            status_code=502, detail=f"Serviço de notificação respondeu HTTP {erro.code}"
-        )
-    except (urllib.error.URLError, OSError) as erro:
-        # Falha de DNS (contêiner parado), conexão recusada ou timeout: mesma
-        # lição do 503 do POST /pedidos.
-        raise HTTPException(
-            status_code=503, detail=f"Serviço de notificação indisponível: {erro}"
-        )

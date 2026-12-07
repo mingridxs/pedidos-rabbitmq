@@ -28,10 +28,6 @@ services:
       RABBITMQ_USER: admin
       RABBITMQ_PASS: admin
       FILA_PEDIDOS: pedidos
-      NOTIFICACAO_URL: http://notificacao:8001
-    # Sem depends_on: notificacao de propósito. A API deve continuar aceitando
-    # POST /pedidos mesmo com o serviço de notificação parado (isolamento de
-    # falhas); o GET /pedidos/{id} responde 503 nesse caso.
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -54,8 +50,32 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+
+  worker:
+    build: ./worker
+    # sem container_name: com várias réplicas os nomes entrariam em conflito
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: admin
+      RABBITMQ_PASS: admin
+      FILA_PEDIDOS: pedidos
+      REDIS_HOST: redis
+      MAX_TENTATIVAS: "3"          # tentativas antes de mover para a fila pedidos.dlq
+      TAXA_FALHA: "0.2"            # 20% de falhas transitórias simuladas (para a demonstração)
+      TEMPO_PROCESSAMENTO_MIN: "2" # segundos
+      TEMPO_PROCESSAMENTO_MAX: "5"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    deploy:
+      replicas: 3
+
   # ---------------------------------------------------------------
-  # Pessoa 2: adicionar aqui o serviço "worker" (com deploy.replicas)
   # Pessoa 4: adicionar aqui o serviço "cliente" (se for web)
   # ---------------------------------------------------------------
 

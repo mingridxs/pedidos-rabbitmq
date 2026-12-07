@@ -85,6 +85,26 @@ Quando um worker termina (ou desiste de) um pedido, publica na exchange
 - `status`: `concluido` ou `falhou`
 - `worker`: identificação de quem processou (útil para mostrar a divisão de carga no vídeo)
 - Quem publica: Pessoa 2 (workers). Quem consome: Pessoa 3 (notificação).
+- **O mesmo evento pode chegar mais de uma vez** (entrega *at-least-once*). Quem consome deve
+  apenas sobrescrever o status do pedido, sem contar duas vezes.
+
+## Workers e tolerância a falhas
+
+Os workers (3 réplicas) usam ACK manual e `prefetch_count=1`. Se um worker cai no meio de um
+pedido, o RabbitMQ entrega o pedido a outro. Falhas são tentadas de novo até 3 vezes; depois
+disso, ou se a mensagem estiver fora do contrato acima, ela vai para a fila `pedidos.dlq`.
+Um Redis guarda os pedidos já processados para que uma reentrega não processe duas vezes.
+
+Detalhes, variáveis e roteiro de demonstração: [`worker/README.md`](worker/README.md).
+Explicação do mecanismo para o relatório: [`docs/tolerancia_a_falhas.md`](docs/tolerancia_a_falhas.md).
+
+Testar cenários de falha:
+
+```bash
+python scripts/ouvir_eventos.py                    # mostra os eventos de pedidos_concluidos
+python scripts/publicar_falhas.py falhar           # 3 tentativas -> pedidos.dlq
+python scripts/publicar_falhas.py duplicar <id>    # pedido repetido é ignorado
+```
 
 ## Serviço de notificação (Pessoa 3)
 
