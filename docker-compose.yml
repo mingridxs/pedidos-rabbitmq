@@ -31,9 +31,32 @@ services:
     depends_on:
       rabbitmq:
         condition: service_healthy
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+
+  worker:
+    build: ./worker
+    # sem container_name: com várias réplicas os nomes entrariam em conflito
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: admin
+      RABBITMQ_PASS: admin
+      FILA_PEDIDOS: pedidos
+      REDIS_HOST: redis
+      MAX_TENTATIVAS: "3"          # tentativas antes de mover para a fila pedidos.dlq
+      TAXA_FALHA: "0.2"            # 20% de falhas transitórias simuladas (para a demonstração)
+      TEMPO_PROCESSAMENTO_MIN: "2" # segundos
+      TEMPO_PROCESSAMENTO_MAX: "5"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    deploy:
+      replicas: 3
 
   # ---------------------------------------------------------------
-  # Pessoa 2: adicionar aqui o serviço "worker" (com deploy.replicas)
   # Pessoa 3: adicionar aqui o serviço "notificacao"
   # Pessoa 4: adicionar aqui o serviço "cliente" (se for web)
   # ---------------------------------------------------------------
