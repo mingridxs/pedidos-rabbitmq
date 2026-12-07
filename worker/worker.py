@@ -162,6 +162,17 @@ def evento_de(pedido, status):
         "finalizado_em": agora(),
     }
 
+def avisar_falha(canal, pedido, tem_id):
+    """Publica o evento "falhou", mas só se a mensagem tiver um id válido.
+
+    Sem id não há pedido a que o evento se refira: a notificação descartaria o evento
+    como inválido. A mensagem continua indo para a DLQ, com o motivo em x-erro.
+    """
+    if tem_id:
+        publicar_evento(canal, evento_de(pedido, "falhou"))
+    else:
+        log.warning("mensagem sem 'id' válido: nenhum evento publicado (só a DLQ)")
+
 # Callback
 def ao_receber(canal, metodo, props, corpo):
     tag = metodo.delivery_tag
@@ -177,6 +188,7 @@ def ao_receber(canal, metodo, props, corpo):
         mover_para_dlq(canal, tag, corpo, props, f"mensagem inválida: {e}", tentativa)
         return
     pid = pedido.get("id")
+    tem_id = isinstance(pid, str) and bool(pid.strip())
     log.info(
         "recebido pedido %s (%s x%s de %s, tentativa %d/%d%s)",
         pid, pedido.get("item"), pedido.get("quantidade"), pedido.get("cliente"),
@@ -186,7 +198,7 @@ def ao_receber(canal, metodo, props, corpo):
 
     # 2) Idempotência: se já foi processado, não processa de novo
     chave = f"pedido:{pid}:resultado"
-    if banco is not None and pid is not None:
+    if banco is not None and tem_id:
         ja_feito = banco.get(chave)
         if isinstance(ja_feito, str): # decode_responses=True: sempre str ou None
             log.warning("pedido %s JÁ processado -> duplicata ignorada (evento republicado)", pid)
@@ -200,7 +212,7 @@ def ao_receber(canal, metodo, props, corpo):
         processar(pedido)
     except ErroPermanente as e:
         log.error("pedido %s com erro permanente (%s) -> DLQ", pid, e)
-        publicar_evento(canal, evento_de(pedido, "falhou"))
+        avisar_falha(canal, pedido, tem_id)
         mover_para_dlq(canal, tag, corpo, props, e, tentativa)
         return
     except Exception as e: # ErroTransitorio ou qualquer erro inesperado
@@ -212,14 +224,14 @@ def ao_receber(canal, metodo, props, corpo):
             canal.basic_ack(tag)
         else:
             log.error("pedido %s esgotou %d tentativas (%s) -> DLQ", pid, MAX_TENTATIVAS, e)
-            publicar_evento(canal, evento_de(pedido, "falhou"))
+            avisar_falha(canal, pedido, tem_id)
             mover_para_dlq(canal, tag, corpo, props, e, tentativa)
         return
 
     # 4) Sucesso: grava o resultado (idempotência), avisa a notificação e só então dá ACK.
     # A ordem importa: se o worker morrer antes do ACK, a mensagem volta para a fila, a reentrega encontra o resultado no Redis e não processa duas vezes.
     evento = evento_de(pedido, "concluido")
-    if banco is not None and pid is not None:
+    if banco is not None and tem_id:
         banco.set(chave, json.dumps(evento, ensure_ascii=False), ex=TTL_IDEMPOTENCIA)
     publicar_evento(canal, evento)
     canal.basic_ack(tag)

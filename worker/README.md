@@ -15,7 +15,7 @@ recebe da fila "pedidos" (prefetch = 1, ack manual)
             ├─ tentativa < MAX_TENTATIVAS ──► republica no fim da fila (x-tentativas+1) ► ACK
             └─ tentativa = MAX_TENTATIVAS ──► pedidos.dlq + evento "falhou" ► ACK
 ```
-\* mensagem que não é JSON não gera evento, porque não tem `id`.
+\* mensagem sem `id` válido (inclusive a que não é JSON) não gera evento: vai só para a DLQ.
 
 Se o worker morrer antes do ACK, o RabbitMQ devolve a mensagem à fila e outro worker a recebe
 (`REENTREGUE pelo broker` no log).
@@ -38,7 +38,7 @@ receberia `PRECONDITION_FAILED`. Por isso é o próprio worker que move a mensag
 | `FILA_PEDIDOS` | `pedidos` | fila consumida |
 | `REDIS_HOST` | vazio | `redis` no compose; vazio = idempotência desligada (com aviso no log) |
 | `MAX_TENTATIVAS` | `3` | tentativas antes da DLQ |
-| `TAXA_FALHA` | `0` | probabilidade de falha transitória simulada (`0.2` no compose) |
+| `TAXA_FALHA` | `0` | probabilidade de falha transitória simulada, de 0 a 1; `"0"` (desligada) no compose. Para mostrar uma retentativa que dá certo, use por exemplo `"0.3"` |
 | `TEMPO_PROCESSAMENTO_MIN` / `MAX` | `2` / `5` | tempo simulado de processamento (s) |
 | `WORKER_ID` | automático | nome no log e no evento; por padrão sai do nome do container (`worker-2`) |
 
@@ -54,6 +54,7 @@ python scripts/publicar_teste.py 10                 # terminal 3: pedidos normai
 python scripts/publicar_falhas.py falhar            # 3 tentativas -> DLQ
 python scripts/publicar_falhas.py invalido          # DLQ direto
 python scripts/publicar_falhas.py fora-do-contrato  # DLQ direto
+python scripts/publicar_falhas.py sem-id            # DLQ direto, sem evento
 python scripts/publicar_falhas.py duplicar <id>     # ignorado (idempotência)
 docker compose logs -f worker                       # logs das 3 réplicas
 ```
@@ -76,15 +77,16 @@ Os nomes dos containers dependem da pasta onde o projeto foi clonado: confira co
 
 ## Testes realizados
 
-Com a API desta branch, os scripts de `scripts/` e 3 workers (RabbitMQ 3.12 + Redis 7):
+Com a API desta branch, os scripts de `scripts/` e 3 workers (RabbitMQ 3.13 + Redis 7):
 
 | Cenário | Resultado |
 |---|---|
 | `POST /pedidos` na API + `publicar_teste.py 4` | 5 pedidos concluídos, divididos entre os workers |
 | `kill -9` no worker que processava o pedido da API | reentregue a outro worker e concluído |
-| Falhas aleatórias (30%) | concluídos na 2ª tentativa ou movidos para a DLQ na 3ª |
+| Falhas aleatórias (`TAXA_FALHA=0.3`) | concluídos na 2ª tentativa ou movidos para a DLQ na 3ª |
 | `falhar` | 3 tentativas → DLQ → evento `falhou` |
 | `invalido` / `fora-do-contrato` | DLQ direto, com o motivo em `x-erro` |
+| Mensagem sem `id` | DLQ direto, sem evento publicado |
 | `duplicar` | ignorado, evento republicado |
 | SIGTERM durante o processamento | terminou o pedido, deu ACK, encerrou |
 | Broker parado durante o processamento / na inicialização | reconexão com backoff (1, 2, 4... 30 s), sem perda |
