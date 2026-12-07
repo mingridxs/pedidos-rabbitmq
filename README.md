@@ -16,6 +16,7 @@ docker compose up --build
 | Serviço | Endereço |
 |---|---|
 | API (documentação interativa) | http://localhost:8000/docs |
+| Serviço de notificação (status dos pedidos) | http://localhost:8001/docs |
 | Painel do RabbitMQ (usuário `admin`, senha `admin`) | http://localhost:15672 |
 
 Enviar um pedido de teste:
@@ -31,6 +32,12 @@ Publicar mensagens direto na fila (sem a API):
 ```bash
 pip install pika
 python scripts/publicar_teste.py 20
+```
+
+Consultar o status de um pedido (usa o `id` devolvido pelo POST):
+
+```bash
+curl http://localhost:8001/pedidos/<id>
 ```
 
 ## Contrato da mensagem
@@ -98,6 +105,81 @@ python scripts/ouvir_eventos.py                    # mostra os eventos de pedido
 python scripts/publicar_falhas.py falhar           # 3 tentativas -> pedidos.dlq
 python scripts/publicar_falhas.py duplicar <id>    # pedido repetido é ignorado
 ```
+
+## Serviço de notificação (Pessoa 3)
+
+O serviço `notificacao` descobre o status final dos pedidos: consome os eventos
+que os workers publicam na exchange `pedidos_concluidos`, grava o resultado em
+SQLite e o expõe por HTTP. A API não guarda estado de pedidos; o cliente
+consulta o status direto no serviço de notificação (`GET /pedidos/{id}`, porta 8001).
+
+```
+worker -> exchange fanout pedidos_concluidos -> fila durável notificacao_status
+       -> serviço notificacao -> SQLite (volume notificacao_data)
+       -> GET /pedidos/{id} (porta 8001) <- cliente
+```
+
+| Endpoint | Porta | Resposta |
+|---|---|---|
+| `GET /health` | 8001 | Sempre 200; inclui `consumidor_conectado` (se novos eventos estão chegando) e `ultimo_erro` |
+| `GET /status?limite=50` | 8001 | Registros mais recentes, mais os totais `por_worker` e `por_status` (mostra a divisão de carga no vídeo) |
+| `GET /pedidos/{id}` | 8001 | 200 com o status final; 404 sem status final ainda (na fila, em processamento, ou id inexistente) |
+
+### Como testar ponta a ponta sem os workers
+
+1. Suba tudo: `docker compose up --build`.
+2. Crie um pedido e copie o `id` da resposta (veja "Enviar um pedido de teste").
+3. Publique a conclusão dele, simulando um worker:
+   `python scripts/publicar_conclusao_teste.py --ids <id>` (depois de `pip install pika`) ou, sem pika local,
+   `cat scripts/publicar_conclusao_teste.py | docker compose exec -T api python - --ids <id>`.
+4. Consulte: `curl http://localhost:8001/pedidos/<id>` (antes do passo 3 a resposta é 404).
+5. Publique um lote de 10 eventos (`... publicar_conclusao_teste.py 10`) e veja a distribuição em
+   `curl http://localhost:8001/status` (campo `por_worker`).
+6. Teste a idempotência com `--duplicar` (reenvia uma cópia idêntica do primeiro evento) e confira
+   `duplicatas_ignoradas` em `GET /pedidos/{id}` e a linha "duplicado ... entrega ignorada" no log.
+7. Teste mensagens malformadas com `--invalidas` e confira a linha "mensagem inválida descartada"
+   no log (`docker compose logs -f notificacao`).
+
+### Decisões e por quê
+
+- **Fila própria, nomeada e durável (`notificacao_status`), ligada ao fanout.** Um fanout só copia a
+  mensagem para as filas ligadas no momento da publicação. Com uma fila exclusiva/auto-delete, os
+  eventos publicados enquanto o serviço está parado seriam perdidos; com a fila durável eles ficam
+  acumulados e são processados quando o serviço volta.
+- **Ack manual só depois de gravar + `prefetch`.** Garante entrega "pelo menos uma vez" (at-least-once):
+  se o processo morrer entre o commit e o ack, o RabbitMQ reentrega. O `prefetch` limita quantas
+  mensagens sem ack ficam em voo.
+- **Armazenamento idempotente.** At-least-once implica duplicatas. A chave primária é o `id` do
+  pedido (`INSERT ... ON CONFLICT DO NOTHING`): o primeiro evento final vence, e as repetições só
+  incrementam `duplicatas_ignoradas`, sem alterar status, worker nem `finalizado_em`.
+- **Mensagem malformada -> `nack` sem requeue.** Com requeue ela voltaria à fila para sempre, num laço
+  infinito de reentrega de uma mensagem "veneno". Ela é descartada e registrada no log.
+- **Reconexão com backoff (2s até 30s).** Cobre o reinício do broker e também a falha de DNS quando o
+  contêiner `rabbitmq` está parado (a mesma lição do 503 da API).
+- **Consumidor em thread própria, com a própria `BlockingConnection`** (ela não é thread-safe); as
+  rotas HTTP nunca tocam nessa conexão.
+- **SQLite com uma conexão por operação + WAL**, para não compartilhar conexão entre threads e para as
+  leituras não bloquearem as escritas.
+- **Consulta direto no serviço de notificação, com CORS liberado.** A API só recebe pedidos e não
+  depende do `notificacao` (isolamento de falhas): o `POST /pedidos` continua funcionando com o
+  serviço parado. O CORS permite que o cliente web consulte a porta 8001 pelo navegador.
+
+### Testes de resiliência (para o vídeo)
+
+- Serviço parado: `docker compose stop notificacao`, publique um evento
+  (`cat scripts/publicar_conclusao_teste.py | docker compose exec -T api python - --ids <id>`),
+  depois `docker compose start notificacao`. O evento estava esperando na fila e é entregue.
+- Broker reiniciado: `docker compose restart rabbitmq` e acompanhe
+  `docker compose logs -f notificacao`: aparece "RabbitMQ indisponível ... nova tentativa" e, depois,
+  "conectado ao RabbitMQ", sem reiniciar o contêiner.
+
+### Para a Pessoa 2 (workers)
+
+- Declare a exchange exatamente como no contrato (`fanout`, `durable=True`), senão o RabbitMQ recusa a
+  declaração com `PRECONDITION_FAILED`.
+- Publique com `delivery_mode` persistente.
+- A fila `notificacao_status` existe desde a primeira subida do serviço de notificação: um fanout
+  descarta eventos publicados enquanto nenhuma fila está ligada a ele.
 
 ## Estrutura
 
