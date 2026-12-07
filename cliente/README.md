@@ -47,23 +47,14 @@ Rodar com o sistema no ar. Em outros terminais, `docker compose logs -f worker` 
 RabbitMQ (http://localhost:15672, `admin`/`admin`). Nomes de container: confira com
 `docker compose ps`.
 
-| # | Cenário | Como fazer | O que deve acontecer | Resultado observado |
-|---|---|---|---|---|
-| 1 | Divisão de carga | `python cliente/carga.py 30` | Os 3 workers se revezam; *Unacked* no painel nunca passa de 3 | |
-| 2 | Queda brusca de worker | Envie 1 pedido e, durante o processamento (2–5 s), `docker kill <container-do-worker>` | Outro worker loga `REENTREGUE pelo broker` e conclui; nenhum pedido perdido | |
-| 3 | Parada graciosa | `docker stop <container-do-worker>` durante o processamento | Worker termina o pedido atual, dá ACK e encerra | |
-| 4 | Todos os workers fora | `docker compose stop worker`, enviar 10 pedidos, depois `docker compose start worker` | Pedidos ficam na fila (painel mostra 10 *Ready*) e são processados quando os workers voltam | |
-| 5 | Reinício do broker | Enviar 20 pedidos e `docker compose restart rabbitmq` | Workers reconectam com backoff; pedidos persistentes não se perdem | |
-| 6 | Broker fora ao enviar | `docker compose stop rabbitmq` e enviar um pedido pela página | A API responde **503** e a página avisa que o pedido não foi enviado; ao religar, volta a funcionar | |
-| 7 | Retentativas e DLQ | Botão "Enviar pedido que falha" | 3 tentativas nos logs, pedido em `pedidos.dlq` com `x-erro`, status **Falhou** na página | |
-| 8 | Pedido duplicado | `python scripts/publicar_falhas.py duplicar <id>` | Log `JÁ processado -> duplicata ignorada` | |
-| 9 | Escalar workers | `docker compose up -d --scale worker=5` e `carga.py 50` | A carga se distribui entre 5 workers | |
-
-Anote em **Resultado observado** o que realmente aconteceu e tire prints (logs e painel). Se
-algum cenário se comportar diferente do esperado, isso é material para o item (d) do relatório
-(desafios e soluções).
-
-## Dica para o vídeo
-
-Deixe três janelas visíveis: a página do cliente, os logs dos workers e o painel do RabbitMQ.
-O roteiro dos cenários 1, 2, 4, 6 e 7 já cobre bem a demonstração.
+| # | Cenário | Como fazer | O que deve acontecer |
+|---|---|---|---|
+| 1 | Divisão de carga | `python cliente/carga.py 30` | Os 3 workers se revezam; *Unacked* no painel nunca passa de 3 |
+| 2 | Queda brusca de worker | Envie 1 pedido e, durante o processamento (2–5 s), `docker kill <container-do-worker>` | Outro worker loga `REENTREGUE pelo broker` e conclui; nenhum pedido perdido |
+| 3 | Parada graciosa | `docker stop <container-do-worker>` durante o processamento | Worker termina o pedido atual, dá ACK e encerra |
+| 4 | Todos os workers fora | `docker compose stop worker`, enviar 10 pedidos, depois `docker compose start worker` | Pedidos ficam na fila (painel mostra 10 *Ready*) e são processados quando os workers voltam |
+| 5 | Reinício do broker | Enviar 20 pedidos e `docker compose restart rabbitmq` | Workers reconectam com backoff; pedidos persistentes não se perdem |
+| 6 | Broker fora ao enviar | `docker compose stop rabbitmq` e enviar um pedido pela página | A API responde **503** e a página avisa que o pedido não foi enviado; ao religar, volta a funcionar |
+| 7 | Retentativas e DLQ | Botão "Enviar pedido que falha" | 3 tentativas nos logs, pedido em `pedidos.dlq` com `x-erro`, status **Falhou** na página |
+| 8 | Pedido duplicado | `python scripts/publicar_falhas.py duplicar <id>` | Log `JÁ processado -> duplicata ignorada` |
+| 9 | Escalar workers | `docker compose up -d --scale worker=5` e `carga.py 50` | A carga se distribui entre 5 workers |
