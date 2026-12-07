@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cliente de Pedidos</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --texto: #1d2330; --suave: #6b7385; --borda: #e2e5eb;
+    --azul: #2f5bd8; --azul-esc: #2448b0;
+    --verde-bg: #e3f6ea; --verde: #17803d;
+    --amarelo-bg: #fff4d6; --amarelo: #8a6100;
+    --azul-bg: #e4ecff; --azul-t: #2448b0;
+    --verm-bg: #fde6e6; --verm: #b42318;
+    --cinza-bg: #eceef3; --cinza: #556070;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151c; --card: #1b2030; --texto: #e8ebf3; --suave: #9aa3b8; --borda: #2b3247;
+      --azul: #6d8fff; --azul-esc: #8aa5ff;
+      --verde-bg: #14341f; --verde: #6fdc96;
+      --amarelo-bg: #3a2f0c; --amarelo: #f1c24f;
+      --azul-bg: #1c2a52; --azul-t: #9db6ff;
+      --verm-bg: #401a1a; --verm: #ff8f86;
+      --cinza-bg: #262c3d; --cinza: #aab3c6;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .pagina { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--suave); margin: 2px 0 0; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  form { display: grid; grid-template-columns: 1fr 1fr 110px auto; gap: 10px; align-items: end; }
+  label { display: block; font-size: 12px; color: var(--suave); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 9px 10px; font: inherit; color: var(--texto); background: var(--bg);
+                  border: 1px solid var(--borda); border-radius: 8px; }
+  input:focus-visible, button:focus-visible, select:focus-visible { outline: 2px solid var(--azul); outline-offset: 1px; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; padding: 9px 14px; border: 1px solid var(--borda);
+           background: var(--card); color: var(--texto); }
+  button.primario { background: var(--azul); border-color: var(--azul); color: #fff; font-weight: 600; }
+  button.primario:hover { background: var(--azul-esc); }
+  button:disabled { opacity: .55; cursor: default; }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+  .acoes .espaco { flex: 1; }
+  .resumo { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .st-enviado, .st-pendente { background: var(--cinza-bg); color: var(--cinza); }
+  .st-processando { background: var(--azul-bg); color: var(--azul-t); }
+  .st-concluido { background: var(--verde-bg); color: var(--verde); }
+  .st-falhou, .st-erro { background: var(--verm-bg); color: var(--verm); }
+  .st-aguardando { background: var(--amarelo-bg); color: var(--amarelo); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; font-weight: 600; color: var(--suave); padding: 6px 8px; border-bottom: 1px solid var(--borda); }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--borda); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  td.id { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--suave); }
+  .vazio { color: var(--suave); text-align: center; padding: 22px 0; }
+  .msg { margin-top: 10px; font-size: 13px; min-height: 1.3em; }
+  .msg.erro { color: var(--verm); }
+  .msg.ok { color: var(--verde); }
+  details summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .cfg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .estado { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--suave); }
+  .bolinha { width: 9px; height: 9px; border-radius: 50%; background: var(--cinza); }
+  .bolinha.on { background: var(--verde); }
+  .bolinha.off { background: var(--verm); }
+  .tabela-scroll { overflow-x: auto; }
+  @media (max-width: 680px) {
+    form { grid-template-columns: 1fr 1fr; }
+    form .btn { grid-column: 1 / -1; }
+    .cfg { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <header>
+    <div>
+      <h1>Cliente de Pedidos</h1>
+      <p class="sub">Envia pedidos para a API e acompanha o status de cada um.</p>
+    </div>
+    <div class="estado" aria-live="polite">
+      <span id="bolinha-api" class="bolinha"></span><span id="txt-api">API: verificando…</span>
+      <span style="width:10px"></span>
+      <span id="bolinha-notif" class="bolinha"></span><span id="txt-notif">Notificação: verificando…</span>
+    </div>
+  </header>
+
+  <section class="card">
+    <h2>Novo pedido</h2>
+    <form id="form-pedido">
+      <div><label for="cliente">Cliente</label><input id="cliente" required value="Ingrid" autocomplete="off"></div>
+      <div><label for="item">Item</label>
+        <input id="item" required list="itens" value="Pizza" autocomplete="off">
+        <datalist id="itens"><option value="Pizza"><option value="Hamburguer"><option value="Refrigerante"><option value="Salada"><option value="Sorvete"></datalist>
+      </div>
+      <div><label for="qtd">Quantidade</label><input id="qtd" type="number" min="1" step="1" required value="1"></div>
+      <div class="btn"><button class="primario" type="submit" id="btn-enviar">Enviar pedido</button></div>
+    </form>
+    <div class="acoes">
+      <label for="lote" style="margin:0">Enviar em lote:</label>
+      <select id="lote" style="width:auto">
+        <option>5</option><option selected>10</option><option>20</option><option>50</option>
+      </select>
+      <button type="button" id="btn-lote">Enviar pedidos de teste</button>
+      <button type="button" id="btn-falhar" title="Item com a palavra 'falhar' falha sempre e vai para a fila de erros (DLQ)">Enviar pedido que falha</button>
+    </div>
+    <div id="msg" class="msg" role="status"></div>
+  </section>
+
+  <section class="card">
+    <h2>Pedidos</h2>
+    <div class="resumo" id="resumo"></div>
+    <div class="tabela-scroll">
+      <table>
+        <thead><tr><th>Pedido</th><th>Cliente</th><th>Item</th><th>Status</th><th>Worker</th><th>Tempo</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="acoes">
+      <span class="sub" id="auto">Atualiza a cada 2 s</span>
+      <span class="espaco"></span>
+      <button type="button" id="btn-limpar">Limpar lista</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Endereços dos serviços</summary>
+      <div class="cfg">
+        <div><label for="url-api">API de pedidos</label><input id="url-api" value="http://localhost:8000"></div>
+        <div><label for="url-notif">Serviço de notificação (status)</label><input id="url-notif" value="http://localhost:8001"></div>
+      </div>
+    </details>
+  </section>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const CHAVE = "cliente-pedidos-v1";
+let pedidos = [];   // {id, cliente, item, quantidade, enviadoEm, status, worker, finalizadoEm, erro}
+
+// ---------- armazenamento (opcional; a página funciona sem ele) ----------
+function carregar() {
+  try {
+    const bruto = localStorage.getItem(CHAVE);
+    if (bruto) pedidos = JSON.parse(bruto);
+    const cfg = JSON.parse(localStorage.getItem(CHAVE + "-cfg") || "{}");
+    if (cfg.api) $("url-api").value = cfg.api;
+    if (cfg.notif) $("url-notif").value = cfg.notif;
+  } catch (_) { /* ignora */ }
+}
+function salvar() {
+  try {
+    localStorage.setItem(CHAVE, JSON.stringify(pedidos.slice(0, 300)));
+    localStorage.setItem(CHAVE + "-cfg", JSON.stringify({ api: $("url-api").value, notif: $("url-notif").value }));
+  } catch (_) { /* ignora */ }
+}
+const urlApi = () => $("url-api").value.replace(/\/+$/, "");
+const urlNotif = () => $("url-notif").value.replace(/\/+$/, "");
+
+// ---------- mensagens ----------
+function mensagem(texto, tipo = "") { const m = $("msg"); m.textContent = texto; m.className = "msg " + tipo; }
+
+// ---------- envio ----------
+async function enviarPedido(dados) {
+  const resp = await fetch(urlApi() + "/pedidos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  });
+  if (!resp.ok) {
+    let detalhe = "";
+    try { const j = await resp.json(); detalhe = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail); } catch (_) {}
+    const e = new Error(`HTTP ${resp.status}${detalhe ? ": " + detalhe : ""}`);
+    e.http = resp.status;
+    throw e;
+  }
+  const j = await resp.json();
+  const p = j.pedido;
+  pedidos.unshift({
+    id: p.id, cliente: p.cliente, item: p.item, quantidade: p.quantidade,
+    enviadoEm: Date.now(), status: "enviado", worker: "", finalizadoEm: null,
+  });
+  return p;
+}
+
+async function enviarUm(dados) {
+  try {
+    const p = await enviarPedido(dados);
+    mensagem(`Pedido ${p.id.slice(0, 8)} recebido pela API (202). Aguardando processamento.`, "ok");
+  } catch (e) {
+    const sem = e instanceof TypeError;
+    mensagem(sem ? "Não consegui falar com a API. Ela está no ar? (docker compose up)" :
+             e.http === 503 ? "A API respondeu 503: o RabbitMQ está indisponível. O pedido NÃO foi enviado." :
+             "Erro ao enviar: " + e.message, "erro");
+  }
+  salvar(); desenhar();
+}
+
+async function enviarLote(n, itemFixo) {
+  const itens = ["Pizza", "Hamburguer", "Refrigerante", "Salada", "Sorvete"];
+  let ok = 0, falhas = 0, ultimoErro = "";
+  const tarefas = [];
+  for (let i = 0; i < n; i++) {
+    const dados = { cliente: `Cliente ${i + 1}`, item: itemFixo || itens[i % itens.length], quantidade: (i % 3) + 1 };
+    tarefas.push(enviarPedido(dados).then(() => ok++, (e) => { falhas++; ultimoErro = e.message; }));
+  }
+  await Promise.all(tarefas);
+  mensagem(`Lote: ${ok} enviado(s), ${falhas} com erro.` + (falhas ? " Último erro: " + ultimoErro : ""), falhas ? "erro" : "ok");
+  salvar(); desenhar();
+}
+
+// ---------- consulta de status ----------
+// Esperado do serviço de notificação (Pessoa 3): GET /pedidos/<id> -> JSON com
+// "status" (pendente | processando | concluido | falhou) e, se houver, "worker" e "finalizado_em".
+// 404 = o serviço ainda não recebeu nenhum evento desse pedido.
+let notifOnline = null;
+async function atualizarStatus() {
+  const abertos = pedidos.filter((p) => p.status !== "concluido" && p.status !== "falhou");
+  if (!abertos.length) return;
+  let alcancou = false;
+  await Promise.all(abertos.map(async (p) => {
+    try {
+      const r = await fetch(`${urlNotif()}/pedidos/${p.id}`, { cache: "no-store" });
+      alcancou = true;
+      if (r.status === 404) { if (p.status === "enviado") p.status = "aguardando"; return; }
+      if (!r.ok) return;
+      const j = await r.json();
+      const s = String(j.status || "").toLowerCase();
+      if (["pendente", "processando", "concluido", "falhou"].includes(s)) p.status = s;
+      if (j.worker) p.worker = j.worker;
+      if (j.finalizado_em) p.finalizadoEm = Date.parse(j.finalizado_em) || p.finalizadoEm;
+      if ((s === "concluido" || s === "falhou") && !p.finalizadoEm) p.finalizadoEm = Date.now();
+    } catch (_) { /* serviço fora do ar: mantém o status */ }
+  }));
+  notifOnline = alcancou;
+  salvar(); desenhar();
+}
+
+async function verificarServicos() {
+  try { const r = await fetch(urlApi() + "/health", { cache: "no-store" }); definir("api", r.ok); }
+  catch (_) { definir("api", false); }
+  try { const r = await fetch(urlNotif() + "/health", { cache: "no-store" }); definir("notif", r.ok); }
+  catch (_) { definir("notif", false); }
+}
+function definir(qual, on) {
+  $("bolinha-" + qual).className = "bolinha " + (on ? "on" : "off");
+  const nome = qual === "api" ? "API" : "Notificação";
+  $("txt-" + qual).textContent = `${nome}: ${on ? "no ar" : "fora do ar"}`;
+}
+
+// ---------- tela ----------
+// A notificação só responde quando o pedido TERMINA (404 antes disso), então "aguardando" = na fila ou processando.
+const NOMES = { enviado: "Enviado", aguardando: "Na fila / processando", pendente: "Pendente", processando: "Processando",
+                concluido: "Concluído", falhou: "Falhou" };
+function chip(status) { return `<span class="chip st-${status}">${NOMES[status] || status}</span>`; }
+function esc(t) { return String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function duracao(p) {
+  if (!p.finalizadoEm) return "—";
+  const s = Math.max(0, (p.finalizadoEm - p.enviadoEm) / 1000);
+  return s.toFixed(1) + " s";
+}
+function desenhar() {
+  const cont = {};
+  pedidos.forEach((p) => { cont[p.status] = (cont[p.status] || 0) + 1; });
+  const emAndamento = pedidos.length - (cont.concluido || 0) - (cont.falhou || 0);
+  $("resumo").innerHTML = pedidos.length
+    ? `<span class="chip st-pendente">${pedidos.length} no total</span>
+       <span class="chip st-processando">${emAndamento} em andamento</span>
+       <span class="chip st-concluido">${cont.concluido || 0} concluídos</span>
+       <span class="chip st-falhou">${cont.falhou || 0} falharam</span>`
+    : "";
+  $("tbody").innerHTML = pedidos.length
+    ? pedidos.slice(0, 100).map((p) => `<tr>
+        <td class="id">${esc(p.id.slice(0, 8))}</td><td>${esc(p.cliente)}</td>
+        <td>${esc(p.item)} × ${esc(p.quantidade)}</td><td>${chip(p.status)}</td>
+        <td>${esc(p.worker || "—")}</td><td>${duracao(p)}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="vazio">Nenhum pedido ainda. Envie o primeiro acima.</td></tr>`;
+  const semNotif = notifOnline === false && emAndamento > 0;
+  $("auto").textContent = semNotif
+    ? "Serviço de notificação fora do ar: o status não pode ser atualizado."
+    : "Atualiza a cada 2 s";
+}
+
+// ---------- eventos ----------
+$("form-pedido").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  $("btn-enviar").disabled = true;
+  await enviarUm({ cliente: $("cliente").value.trim(), item: $("item").value.trim(), quantidade: parseInt($("qtd").value, 10) });
+  $("btn-enviar").disabled = false;
+});
+$("btn-lote").addEventListener("click", async () => {
+  $("btn-lote").disabled = true; await enviarLote(parseInt($("lote").value, 10)); $("btn-lote").disabled = false;
+});
+$("btn-falhar").addEventListener("click", () => enviarUm({ cliente: "Teste de falha", item: "Pedido para falhar", quantidade: 1 }));
+$("btn-limpar").addEventListener("click", () => { pedidos = []; salvar(); desenhar(); mensagem(""); });
+["url-api", "url-notif"].forEach((id) => $(id).addEventListener("change", () => { salvar(); verificarServicos(); }));
+
+carregar(); desenhar(); verificarServicos();
+setInterval(atualizarStatus, 2000);
+setInterval(verificarServicos, 5000);
+</script>
+</body>
+</html>
