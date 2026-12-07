@@ -65,7 +65,7 @@ services:
       FILA_PEDIDOS: pedidos
       REDIS_HOST: redis
       MAX_TENTATIVAS: "3"          # tentativas antes de mover para a fila pedidos.dlq
-      TAXA_FALHA: "0.2"            # 20% de falhas transitórias simuladas (para a demonstração)
+      TAXA_FALHA: "0"              # 20% de falhas transitórias simuladas (para a demonstração)
       TEMPO_PROCESSAMENTO_MIN: "2" # segundos
       TEMPO_PROCESSAMENTO_MAX: "5"
     depends_on:
