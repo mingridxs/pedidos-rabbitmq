@@ -28,6 +28,5 @@ flowchart LR
     W1 & W2 & W3 <-.->|idempotência| R
 
     X --> N[Serviço de notificação<br/>guarda status]
-    C -->|GET /pedidos/id| API
-    API -.->|consulta status| N
+    C -.->|GET /pedidos/id :8001| N
 ```
